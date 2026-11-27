@@ -38,6 +38,18 @@ const DetailDrawer = ({ isOpen, onClose, card, onDelete, onUpdate }) => {
   const [saveStatus, setSaveStatus] = useState('idle') // 'idle' | 'saving' | 'saved' | 'error'
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
   const [newTagInput, setNewTagInput] = useState('')
+  const [updateDraft, setUpdateDraft] = useState('')
+  const [reading, setReading] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('prism-reading') || '{}')
+      return { size: [14, 16, 18, 20, 24].includes(saved.size) ? saved.size : 16,
+        spacing: [1.2, 1.4, 1.5, 1.6, 1.8, 2].includes(saved.spacing) ? saved.spacing : 1.5 }
+    } catch { return { size: 16, spacing: 1.5 } }
+  })
+  useEffect(() => {
+    try { localStorage.setItem('prism-reading', JSON.stringify(reading)) } catch { /* Private mode may block storage. */ }
+  }, [reading])
+  useEffect(() => { setUpdateDraft('') }, [card?.id])
 
   // 图片上传的隐藏文件输入
   const imageInputRef = useRef(null)
@@ -242,13 +254,31 @@ const DetailDrawer = ({ isOpen, onClose, card, onDelete, onUpdate }) => {
 
   // 抽屉关闭时如果有未保存的更改，提示用户
   const handleClose = useCallback(() => {
-    if (hasUnsavedChanges && saveStatus !== 'saved') {
+    if (updateDraft.trim() || (hasUnsavedChanges && saveStatus !== 'saved')) {
       const confirmClose = window.confirm('您有未保存的更改，确定要关闭吗？')
       if (!confirmClose) return
     }
     // 立即调用 onClose，不要有延迟
     onClose()
-  }, [hasUnsavedChanges, saveStatus, onClose])
+  }, [hasUnsavedChanges, saveStatus, onClose, updateDraft])
+
+  const appendUpdate = () => {
+    if (!editor || !updateDraft.trim() || saveStatus === 'saving') return
+    const date = new Intl.DateTimeFormat('zh-CN', {
+      timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).format(new Date())
+    const content = [
+      { type: 'horizontalRule' },
+      { type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: `更新 · ${date}（北京时间）` }] },
+      ...updateDraft.trim().split(/\r?\n/).map(line => ({ type: 'paragraph',
+        content: line ? [{ type: 'text', text: line }] : [] })),
+    ]
+    editor.chain().focus('end').insertContentAt(editor.state.doc.content.size, content).run()
+    setUpdateDraft('')
+    setHasUnsavedChanges(true)
+    setSaveStatus('idle')
+  }
 
   const toggleFullscreen = () => {
     setIsFullscreen(!isFullscreen)
@@ -584,6 +614,15 @@ const DetailDrawer = ({ isOpen, onClose, card, onDelete, onUpdate }) => {
                   </div>
                 </div>
                 
+                <div className="flex flex-wrap items-center gap-4 mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  <label>字号 <select aria-label="笔记字号" value={reading.size} onChange={e => setReading(v => ({ ...v, size: Number(e.target.value) }))} className="ml-2 rounded border border-amber-200 bg-white p-1">
+                    {[14, 16, 18, 20, 24].map(size => <option key={size} value={size}>{size}px</option>)}
+                  </select></label>
+                  <label>行间距 <select aria-label="笔记行间距" value={reading.spacing} onChange={e => setReading(v => ({ ...v, spacing: Number(e.target.value) }))} className="ml-2 rounded border border-amber-200 bg-white p-1">
+                    {[1.2, 1.4, 1.5, 1.6, 1.8, 2].map(spacing => <option key={spacing} value={spacing}>{spacing} 倍</option>)}
+                  </select></label>
+                  <span className="text-xs text-gray-500">阅读设置会记住在此浏览器中</span>
+                </div>
                 {/* 富文本编辑器 */}
                 <div className="border border-gray-200 rounded-lg mb-6 overflow-hidden">
                   {isLoading ? (
@@ -602,13 +641,21 @@ const DetailDrawer = ({ isOpen, onClose, card, onDelete, onUpdate }) => {
                         onChange={handleImageFileChange}
                       />
 
-                      <div className="p-4">
+                      <div className="p-4" style={{ '--note-size': `${reading.size}px`, '--note-spacing': reading.spacing }}>
                         <EditorContent editor={editor} />
                         <style>{`
                           .note-prose h1 { font-size: 1.375rem; line-height: 1.5; margin: 0.6em 0 0.3em; }
                           .note-prose h2 { font-size: 1.15rem;  line-height: 1.5; margin: 0.6em 0 0.3em; }
                           .note-prose h3 { font-size: 1.05rem; line-height: 1.5; margin: 0.6em 0 0.3em; font-weight: 700; }
                           .note-prose h4 { font-size: 1rem;    line-height: 1.7; margin: 0.6em 0 0.3em; font-weight: 700; }
+                          .note-prose { font-size: var(--note-size, 16px); line-height: var(--note-spacing, 1.5); }
+                          .note-prose p, .note-prose li { line-height: inherit; margin-top: .25em; margin-bottom: .25em; }
+                          .note-prose ul, .note-prose ol { margin-top: .4em; margin-bottom: .4em; }
+                          .note-prose h1 { font-size: 1.5em; }
+                          .note-prose h2 { font-size: 1.3em; }
+                          .note-prose h3 { font-size: 1.15em; }
+                          .note-prose h4 { font-size: 1em; }
+                          .note-prose h1, .note-prose h2, .note-prose h3, .note-prose h4 { line-height: var(--note-spacing, 1.5); }
                           .note-prose img { display: block; margin: 12px auto; max-width: 100%; height: auto; border-radius: 8px; }
                           .note-prose table { width: 100%; border-collapse: collapse; margin: 12px 0; table-layout: fixed; }
                           .note-prose th, .note-prose td { border: 1px solid #e5e7eb; padding: 8px 10px; text-align: left; vertical-align: top; word-break: break-word; }
@@ -622,6 +669,12 @@ const DetailDrawer = ({ isOpen, onClose, card, onDelete, onUpdate }) => {
                   )}
                 </div>
 
+                <section className="mb-6 rounded-xl border border-amber-200 bg-amber-50/50 p-4">
+                  <h3 className="font-semibold text-amber-900 mb-2">追加更新</h3>
+                  <p className="text-xs text-gray-500 mb-3">补充新的想法或进展，加入正文时自动附上日期。随后点击「保存笔记」同步保存。</p>
+                  <textarea aria-label="追加更新内容" value={updateDraft} onChange={e => setUpdateDraft(e.target.value)} placeholder="这篇笔记有了什么新的进展？" rows={4} className="w-full rounded-lg border border-amber-200 bg-white p-3 outline-none focus:ring-2 focus:ring-amber-300" style={{ fontSize: reading.size, lineHeight: reading.spacing }} />
+                  <button type="button" onClick={appendUpdate} disabled={!updateDraft.trim() || !editor || saveStatus === 'saving'} className="mt-3 rounded-lg bg-amber-100 px-4 py-2 text-sm text-amber-900 disabled:opacity-40">加入正文并附日期</button>
+                </section>
                {/* 相关链接（原生可点击，绕开 Tiptap 编辑态不跳转的限制） */}
                 {(() => {
                   const links = extractLinks(card?.summary)
