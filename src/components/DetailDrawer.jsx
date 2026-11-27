@@ -39,6 +39,7 @@ const DetailDrawer = ({ isOpen, onClose, card, onDelete, onUpdate }) => {
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
   const [newTagInput, setNewTagInput] = useState('')
   const [updateDraft, setUpdateDraft] = useState('')
+  const [showUpdateComposer, setShowUpdateComposer] = useState(false)
   const [reading, setReading] = useState(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('prism-reading') || '{}')
@@ -49,7 +50,10 @@ const DetailDrawer = ({ isOpen, onClose, card, onDelete, onUpdate }) => {
   useEffect(() => {
     try { localStorage.setItem('prism-reading', JSON.stringify(reading)) } catch { /* Private mode may block storage. */ }
   }, [reading])
-  useEffect(() => { setUpdateDraft('') }, [card?.id])
+  useEffect(() => {
+    setUpdateDraft('')
+    setShowUpdateComposer(false)
+  }, [card?.id])
 
   // 图片上传的隐藏文件输入
   const imageInputRef = useRef(null)
@@ -276,6 +280,7 @@ const DetailDrawer = ({ isOpen, onClose, card, onDelete, onUpdate }) => {
     ]
     editor.chain().focus('end').insertContentAt(editor.state.doc.content.size, content).run()
     setUpdateDraft('')
+    setShowUpdateComposer(false)
     setHasUnsavedChanges(true)
     setSaveStatus('idle')
   }
@@ -614,11 +619,11 @@ const DetailDrawer = ({ isOpen, onClose, card, onDelete, onUpdate }) => {
                   </div>
                 </div>
                 
-                <div className="flex flex-wrap items-center gap-4 mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                  <label>字号 <select aria-label="笔记字号" value={reading.size} onChange={e => setReading(v => ({ ...v, size: Number(e.target.value) }))} className="ml-2 rounded border border-amber-200 bg-white p-1">
+                <div className="flex flex-wrap items-center gap-4 mb-3 text-sm text-gray-600">
+                  <label>字号 <select aria-label="笔记字号" value={reading.size} onChange={e => setReading(v => ({ ...v, size: Number(e.target.value) }))} className="ml-2 rounded border border-gray-200 bg-white p-1">
                     {[14, 16, 18, 20, 24].map(size => <option key={size} value={size}>{size}px</option>)}
                   </select></label>
-                  <label>行间距 <select aria-label="笔记行间距" value={reading.spacing} onChange={e => setReading(v => ({ ...v, spacing: Number(e.target.value) }))} className="ml-2 rounded border border-amber-200 bg-white p-1">
+                  <label>行间距 <select aria-label="笔记行间距" value={reading.spacing} onChange={e => setReading(v => ({ ...v, spacing: Number(e.target.value) }))} className="ml-2 rounded border border-gray-200 bg-white p-1">
                     {[1.2, 1.4, 1.5, 1.6, 1.8, 2].map(spacing => <option key={spacing} value={spacing}>{spacing} 倍</option>)}
                   </select></label>
                   <span className="text-xs text-gray-500">阅读设置会记住在此浏览器中</span>
@@ -669,12 +674,6 @@ const DetailDrawer = ({ isOpen, onClose, card, onDelete, onUpdate }) => {
                   )}
                 </div>
 
-                <section className="mb-6 rounded-xl border border-amber-200 bg-amber-50/50 p-4">
-                  <h3 className="font-semibold text-amber-900 mb-2">追加更新</h3>
-                  <p className="text-xs text-gray-500 mb-3">补充新的想法或进展，加入正文时自动附上日期。随后点击「保存笔记」同步保存。</p>
-                  <textarea aria-label="追加更新内容" value={updateDraft} onChange={e => setUpdateDraft(e.target.value)} placeholder="这篇笔记有了什么新的进展？" rows={4} className="w-full rounded-lg border border-amber-200 bg-white p-3 outline-none focus:ring-2 focus:ring-amber-300" style={{ fontSize: reading.size, lineHeight: reading.spacing }} />
-                  <button type="button" onClick={appendUpdate} disabled={!updateDraft.trim() || !editor || saveStatus === 'saving'} className="mt-3 rounded-lg bg-amber-100 px-4 py-2 text-sm text-amber-900 disabled:opacity-40">加入正文并附日期</button>
-                </section>
                {/* 相关链接（原生可点击，绕开 Tiptap 编辑态不跳转的限制） */}
                 {(() => {
                   const links = extractLinks(card?.summary)
@@ -699,7 +698,13 @@ const DetailDrawer = ({ isOpen, onClose, card, onDelete, onUpdate }) => {
 
                 {/* 可编辑的标签区域 */}
                 <div className="mt-8 pt-6 border-t border-gray-200">
-                  <h3 className="text-sm font-semibold text-gray-700 mb-3">标签编辑</h3>
+                  <div className="flex flex-wrap items-center gap-4 mb-3">
+                    <h3 className="text-sm font-semibold text-gray-700">标签编辑</h3>
+                    <button type="button" aria-expanded={showUpdateComposer} aria-controls="note-update-composer" onClick={() => setShowUpdateComposer(value => !value)} className="inline-flex items-center gap-1 rounded border border-gray-200 bg-white px-2.5 py-1 text-sm text-amber-900 hover:bg-gray-50 transition-colors">
+                      <Plus className="w-3.5 h-3.5" />
+                      {showUpdateComposer ? '收起更新' : '追加更新'}
+                    </button>
+                  </div>
                   <div className="flex flex-wrap gap-2 items-center">
                     {/* 现有标签 - 胶囊样式带删除按钮 */}
                     {tags.map((tag, index) => (
@@ -734,6 +739,13 @@ const DetailDrawer = ({ isOpen, onClose, card, onDelete, onUpdate }) => {
                   <p className="mt-2 text-xs text-gray-500">
                     提示：点击标签上的 × 删除，在输入框中输入文字按回车添加新标签
                   </p>
+                  {showUpdateComposer && (
+                    <section id="note-update-composer" className="mt-5 pt-4 border-t border-gray-100">
+                      <p className="text-xs text-gray-500 mb-3">补充新的想法或进展，加入正文时自动附上日期。随后点击「保存笔记」同步保存。</p>
+                      <textarea autoFocus aria-label="追加更新内容" value={updateDraft} onChange={e => setUpdateDraft(e.target.value)} placeholder="这篇笔记有了什么新的进展？" rows={4} className="w-full rounded-lg border border-gray-200 bg-white p-3 text-gray-700 outline-none focus:border-amber-800" style={{ fontSize: reading.size, lineHeight: reading.spacing }} />
+                      <button type="button" onClick={appendUpdate} disabled={!updateDraft.trim() || !editor || saveStatus === 'saving'} className="mt-3 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-amber-900 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">加入正文并附日期</button>
+                    </section>
+                  )}
                 </div>
               </div>
             </div>
